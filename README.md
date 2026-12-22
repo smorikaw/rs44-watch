@@ -17,28 +17,6 @@
 - **6° フィルタ**: 最大仰角が 6° 以下のパスは表示しません。
 - メイン画面のナビゲーションバーは隠してあり、「次のパス」の上に空白が出ないようにしています。詳細画面ではナビゲーションバー (戻るボタンとタイトル) が出ます。
 
-> 2026-12-22 の変更: 通過中の仰角・方位角と継続時間の表示で桁数がおかしくなる不具合を直しました。原因は `String(format: String(localized: "%lld..."), ...)` という組み合わせで、Swift の標準的なローカライズ補間 (`Text("仰角 \(Int(...))° ...")` / `String(localized: "\(total / 60)分...")`) に置き換えました。ドップラー周波数の表示も %.3f MHz (1 kHz 刻み) から %.4f MHz (100 Hz 刻み) にし、ドップラーの変化 (~50 Hz/s) がリアルタイムで見えるようにしました。
->
-> 2026-12-22 の変更: ドップラー補正の基準周波数を FT4 運用周波数に変えました (ダウンリンク 435.612 MHz、アップリンク 145.993 MHz)。RS-44 は反転トランスポンダーで、アップリンク + ダウンリンク = 581.605 MHz が常に成り立ちます。435.612 MHz のペアは 145.993 MHz です。なお、指示にあった 144.993 MHz はアップリンク帯域 (145.935〜145.995 MHz) の外なので、145.993 MHz と判断しました。
->
-> 2026-12-22 の変更: 観測地を GPS 測位に変更しました。起動時と更新ボタンで位置を 1 回だけ取得し (常時追跡はしません)、その座標でパスを計算します。位置が取れないときは 24 時間以内の前回の測位を使い、それもなければ川崎 (北緯 35.5356°、東経 139.7129°、高さ 5 m) で計算します。位置情報の利用には初回に Watch 上で許可が必要です (`NSLocationWhenInUseUsageDescription` を Info.plist に追加済み)。シミュレーターでは実際の GPS ではなく、シミュレーターの Debug → Location で設定した位置 (既定は Apple 本社付近) が使われます。
->
-> コンプリケーション (Widget 拡張) は外してあります。初回ビルドで「Multiple commands produce」エラーが出て、Widget 拡張を外すことと `ENABLE_DEBUG_DYLIB = NO` を試しましたが、どちらも原因ではありませんでした。本当の原因は、ターゲットの製品種別 `com.apple.product-type.application.watchapp2` (WatchKit App) の既定で、アプリの実行ファイルを SDK 内の WatchKit スタブ (`$(SDKROOT)/Library/Application Support/WatchKit/WK`) からコピーするようになっていることです。自分たちの Swift コードをリンクして作る実行ファイルと、スタブをコピーする手順が同じ `RS44Watch.app/RS44Watch` を作ろうとしてぶつかっていました。アプリターゲットの設定 (Debug / Release とも) に `PRODUCT_BINARY_SOURCE_PATH = ""` を入れて、スタブのコピーを止めてあります。アプリ本体の機能は変わりません。Widget のソースは手元に保管してあり、あとで Xcode の **File → New → Target → Widget Extension** から追加し直すことができます。
-
-## 必要なもの
-
-- Xcode 26 (Mac)
-- Apple Watch (watchOS 11 以降)
-- Apple ID (無料のプロビジョニングで実機に入れられます。証明書の有効期間は **7 日間** なので、期限が切れたら Xcode から入れ直してください。有料の Apple Developer Program に入ると 1 年間有効になります)
-- インターネット接続 (TLE の取得時に必要。Watch が iPhone 経由または Wi-Fi でつながっていること)
-
-## 開いて実行する
-
-1. `RS44Watch.xcodeproj` を Xcode 26 で開きます。
-2. 初回は Swift Package Manager が GPKit を取得します (`https://github.com/hneogy/GPKit.git`、2.0.3 以降)。取得に失敗したら、Xcode のメニューから **File → Packages → Resolve Package Versions** を実行してください。
-3. プロジェクト設定で、**Signing & Capabilities** を開き、自分の開発チーム (Development Team) を選びます。Bundle ID は仮に `com.example.RS44Watch` になっています。自分のものに変えてください。
-4. 実機の Apple Watch を Mac に接続 (または同じ Wi-Fi に) し、実行先に Watch を選んで **Run (⌘R)** します。
-
 ## 位置の取得 (GPS)
 
 - 起動時と更新ボタンで、Core Location から位置を 1 回だけ取得します。常時追跡はしないので、電池への負担は小さいはずです。
@@ -89,46 +67,9 @@ RS44Watch/
 - 位置情報の利用目的 (`NSLocationWhenInUseUsageDescription`) は `en.lproj` / `ja.lproj` の `InfoPlist.strings` で翻訳しています。Info.plist 本体の値は英語で、他の言語のときのフォールバックです。
 - 時刻の表示は JST のままです (`M/d HH:mm` 形式で、英語でも同じ表示)。
 
-## クロスチェック (Skyfield との照合)
-
-組み込み TLE (epoch 2026-12-20 09:16:29 UTC、day 26354.386) を使って、2026-12-21 のパスを Python + Skyfield で計算した結果です。アプリは「現在から 24 時間」を計算するので、この表と直接比べるには 2026-12-21 00:00 JST に実行したときの表示と照らし合わせてください。GPKit (SGP4) と Skyfield (SGP4) は同じ理論なので、AOS / LOS は数秒以内、最大仰角は 0.1° 以内で一致するはずです。
-
-### 仰角 0° (Skyfield `find_events`、フィルタなし)
-
-| AOS | TCA | LOS | 最大仰角 | TCA 方位 |
-| --- | --- | --- | --- | --- |
-| 07:25:34 | 07:35:14 | 07:44:32 | 38.0° | 89° |
-| 09:19:02 | 09:28:36 | 09:37:56 | 32.4° | 285° |
-| 17:21:34 | 17:28:48 | 17:36:16 | 9.5° | 64° |
-| 19:13:15 | 19:23:26 | 19:34:26 | 70.1° | 82° |
-| 21:07:40 | 21:16:08 | 21:25:08 | 18.7° | 277° |
-
-### 仰角 6° (アプリが表示するもの)
-
-| AOS | TCA | LOS | 最大仰角 | TCA 方位 |
-| --- | --- | --- | --- | --- |
-| 07:27:26 | 07:35:14 | 07:42:46 | 38.0° | 89° |
-| 09:20:58 | 09:28:36 | 09:36:03 | 32.4° | 285° |
-| 17:24:48 | 17:28:48 | 17:32:53 | 9.5° | 64° |
-| 19:14:55 | 19:23:26 | 19:32:36 | 70.1° | 82° |
-| 21:09:49 | 21:16:08 | 21:22:47 | 18.7° | 277° |
-
-この日の 5 パスはすべて最大仰角が 6° を超えているため、6° フィルタでも 5 件とも残ります (AOS / LOS だけが狭まります)。
-
 ## 既知の制限
 
 - TLE が古いとパス時刻がずれます。定期的に更新してください。
 - TLE の取得にはネットワークが必要です。Watch がオフラインのときはキャッシュか組み込み TLE を使います。
 - 仰角・方位角は幾何学的な値で、屈折や地形の影響は含みません。
 - 計算はオンデバイス (GPKit / SGP4) で行います。サーバーには何も送りません。
-
-## 検証について
-
-2026-12-22 に Mac の Xcode 26 でビルドが通り、デバッガーで動作を確認しました。以下は静的に確認済みです。
-
-- `project.pbxproj` の全オブジェクト ID が解決でき、全ファイル参照が実在し、GPKit の SPM 依存がアプリターゲットに結びついていること。
-- 使用している GPKit の API (`ElementSets.read`、 `Propagator`、`passes(over:from:for:above:)`、`look(from:at:)`、`received(from:)`、`transmit(toBeReceivedAt:)` など) が、GPKit 2.0.3 のソース (`docs/public-api.swift` および `Sources/GPKit`) にあるシグネチャと一致すること。
-- 組み込み TLE のチェックサムが正しいこと。
-- 上記の Skyfield による参照パス (2026-12-21)。
-
-2026-12-22 に Mac の Xcode 26 で初回ビルドしたところ、「Multiple commands produce '.../RS44Watch.app/RS44Watch'」のエラーが出ました。2 つの手順 (リンクと `CopyAndPreserveArchs`) が同じ実行ファイルを作ろうとしています。Widget 拡張の埋め込みを疑って Widget 拡張ターゲットを外しましたが (ソースは保管済み)、アプリ単体でも同じエラーが再現しました。`ENABLE_DEBUG_DYLIB = NO` も試しましたが変わらず、こちらはこの製品種別の既定がもともと NO なので無関係でした。Apple が公開しているビルドエンジン swift-build のソース (`StubBinaryTaskProducer` と `watchOSShared.xcspec`) を読んで原因を特定しました。ターゲットの製品種別 `com.apple.product-type.application.watchapp2` は、もともと実行ファイルを SDK 内の WatchKit スタブからコピーする設計 (旧来の WatchKit アプリの容器) で、`PRODUCT_BINARY_SOURCE_PATH` にスタブの場所、`THIN_PRODUCT_STUB_BINARY = YES` が既定で入っています。スタブを lipo で間引いてコピーする手順が `CopyAndPreserveArchs` で、自分たちの Swift コードをリンクする手順と出力先が重なっていました。対処として、アプリターゲットの設定 (Debug / Release とも) に `PRODUCT_BINARY_SOURCE_PATH = ""` を入れ、スタブのコピーを止めました。GPKit は静的ライブラリ (Package.swift に `type:` の指定なし) で、ビルドフェーズの重複もないことは確認済みです。
