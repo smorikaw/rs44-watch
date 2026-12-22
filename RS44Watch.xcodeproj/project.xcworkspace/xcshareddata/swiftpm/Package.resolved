@@ -1,0 +1,15 @@
+{
+  "originHash" : "4fbd691ab79c3729e1bdf6bb4d97a2638fdf4affb76927345f8f242774668465",
+  "pins" : [
+    {
+      "identity" : "gpkit",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/hneogy/GPKit.git",
+      "state" : {
+        "revision" : "3fbf6b4f6bcd5cf5a78318a1be00c828ac869d39",
+        "version" : "2.0.3"
+      }
+    }
+  ],
+  "version" : 3
+}

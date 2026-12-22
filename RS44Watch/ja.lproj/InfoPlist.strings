@@ -1,0 +1,1 @@
+"NSLocationWhenInUseUsageDescription" = "衛星パスの計算に現在位置を使います。位置情報が使えない場合は川崎の座標で計算します。";
